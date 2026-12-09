@@ -18,6 +18,8 @@ const digest=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 const marker=bytes=>bytes.subarray(0,8).toString('hex');
 const errorMessages=[];
 let nextSave='', nextOpen='', failWrite=false, savePause=null;
+let reopenAfterUpdate=null;
+let restoredWorkspaces=0;
 const notices=[];
 async function convert(inBytes,from,to){
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),'stillroom-test-'));
@@ -48,7 +50,8 @@ async function bridge(page){
     const {data}=method;
     notices.push(method.method);
     switch(method.method){
-      case 'ready': return {recoveries:Array.from(recoveries.values())};
+      case 'ready': return {recoveries:Array.from(recoveries.values()),reopenAfterUpdate};
+      case 'updateWorkspaceRestored': restoredWorkspaces++;reopenAfterUpdate=null;return true;
       case 'open':
       case 'openReader': {
         const key=data.path||nextOpen, bytes=files.get(key);
@@ -79,7 +82,10 @@ async function bridge(page){
   await page.addInitScript(()=>{
     window.webkit=window.webkit||{};
     Object.defineProperty(window.webkit,'messageHandlers',{configurable:true,value:{stillroom:{postMessage(m){
-      window.officeTestBridge(m).then(value=>window.nativeResult(m.id,value,null),error=>window.nativeResult(m.id,null,error.message));
+      window.officeTestBridge(m).then(value=>{
+        if(m.method==='startupComplete')window.startupCompleteForTest=true;
+        window.nativeResult(m.id,value,null);
+      },error=>window.nativeResult(m.id,null,error.message));
     }}}});
   });
 }
@@ -299,6 +305,25 @@ async function drag(page,loc,dx,dy){
     assert.equal(await page.evaluate(()=>sessions.some(s=>s.model.html&&s.model.html.includes('Draft two unique'))),true);
     assert.equal(await page.evaluate(()=>sessions.some(s=>s.model.html&&s.model.html.includes('Draft three distinct'))),true);
     assert.equal(await page.evaluate(()=>sessions.some(s=>s.path==='/docs/Draft one.docx'&&s.model.html.includes('newer revision'))),false);
+    recoveries.clear();
+    reopenAfterUpdate={
+      paths:[
+        {path:'/docs/Original.docx',reader:true},
+        {path:'/docs/Missing.docx',reader:false},
+        {path:'/docs/Original.docx',reader:false},
+        {path:'/docs/Original.pptx',reader:false}
+      ],
+      active:'/docs/Original.docx',
+      activeReader:true
+    };
+    await page.reload();
+    await page.waitForFunction(()=>window.startupCompleteForTest===true);
+    await page.locator('#reader-page-content').waitFor();
+    assert.deepEqual(await page.evaluate(()=>sessions.map(s=>[s.path,s.readOnly])),[
+      ['/docs/Original.docx',true],['/docs/Original.docx',false],['/docs/Original.pptx',false]
+    ]);
+    assert.equal(await page.evaluate(()=>activeSession.readOnly),true);
+    assert.equal(restoredWorkspaces,1);
     assert.deepEqual(errorMessages,[]);
     console.log(JSON.stringify({engine:browser.version(),workflow:'pass',legacy:process.env.STILLROOM_SKIP_LEGACY!=='1',writes:notices.filter(x=>x==='officeWrite').length}));
   }finally{await browser.close();}

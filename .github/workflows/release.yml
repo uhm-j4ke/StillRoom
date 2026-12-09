@@ -44,7 +44,7 @@ jobs:
           printf 'STILLROOM_OPENSSL=%s\n' "$openssl" >> "$GITHUB_ENV"
           export STILLROOM_SPARKLE_PUBLIC_KEY="$SPARKLE_PUBLIC_KEY"
           STILLROOM_ARCH=universal ./build-macos.sh
-          xcrun lipo -verify_arch x86_64 arm64 build/Stillroom.app/Contents/MacOS/Stillroom
+          xcrun lipo build/Stillroom.app/Contents/MacOS/Stillroom -verify_arch x86_64 arm64
           xcrun otool -arch x86_64 -l build/Stillroom.app/Contents/MacOS/Stillroom | grep -A5 'cmd LC_BUILD_VERSION' | grep -Eq 'minos 10\.15([. ]|$)'
           xcrun otool -arch arm64 -l build/Stillroom.app/Contents/MacOS/Stillroom | grep -A5 'cmd LC_BUILD_VERSION' | grep -Eq 'minos 11\.0([. ]|$)'
           codesign --verify --deep --strict build/Stillroom.app

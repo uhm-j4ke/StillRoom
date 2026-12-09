@@ -277,7 +277,7 @@ button.primary{color:#fff;background:#3f51a1;border-color:#3f51a1}
 .appearance-tile[data-look=paper] .appearance-chip{background:#eadbc3 url(wood.png);color:#654129}
 .appearance-tile[data-look=blueprint] .appearance-chip{background:#213d62;color:#90d8f3}
 .about-mark{display:flex;align-items:center;gap:18px;margin:20px 0}
-.about-mark>.icon{width:54px;height:54px;color:var(--accent)}
+.about-mark>img{width:54px;height:54px;object-fit:contain;flex:none}
 .reader-stage{padding:22px 28px}
 .reader-page{background:white;color:#202840;margin:auto;padding:24px;box-sizing:border-box;min-height:120px;overflow:hidden}
 .reader-page:has(.slide-wrap){padding:0}
