@@ -1,0 +1,4 @@
+/build/
+/.Sparkle/
+.DS_Store
+__pycache__/
