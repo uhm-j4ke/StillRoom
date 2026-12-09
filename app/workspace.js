@@ -469,6 +469,7 @@ window.nativeCloseDiscard=async()=>{
   }catch(e){initial.forEach(s=>{s.closing=false;});toast('Could not remove recovery copies. '+e.message);await callNative('closeCancel');}
 };
 let lastUpdateWorkspace='';
+let nativeAppVersion='';
 function rememberUpdateWorkspace(){
   if(!native)return;
   const paths=sessions.filter(s=>s.path).map(s=>({path:s.path,reader:s.readOnly}));
@@ -492,6 +493,7 @@ async function reopenAfterUpdate(state){
 }
 window.nativeReady=()=>{
   callNative('ready').then(async state=>{
+    if(state&&typeof state.appVersion==='string')nativeAppVersion=state.appVersion;
     if(state&&state.reopenAfterUpdate)await reopenAfterUpdate(state.reopenAfterUpdate);
     const records=state&&Array.isArray(state.recoveries)?state.recoveries.slice():[];
     if(state&&state.recovery)records.push(state.recovery);

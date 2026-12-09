@@ -757,8 +757,10 @@ static BOOL MatchesOfficeFormat(NSData *data, NSString *format) {
             NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
             NSDictionary *marker = [defaults dictionaryForKey:@"StillroomRestoreAfterUpdate"];
             NSString *currentBuild = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"];
+            NSString *appVersion = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
             NSDictionary *tabs = [currentBuild isEqual:marker[@"build"]] ? marker[@"state"] : nil;
             NSMutableDictionary *state = [@{@"recoveries":records} mutableCopy];
+            if (appVersion) state[@"appVersion"] = appVersion;
             if (legacy) state[@"recovery"] = legacy;
             if (tabs) state[@"reopenAfterUpdate"] = tabs;
             result = state;
