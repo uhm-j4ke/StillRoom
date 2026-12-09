@@ -290,6 +290,7 @@ function setStatus(){
   const node=$('#save-state');
   if(node)node.textContent=statusText();
   refreshWorkspaceTabs();
+  rememberUpdateWorkspace();
   const needsSave=workspaceEdited();
   if(native&&needsSave!==lastNativeDirty){
     lastNativeDirty=needsSave;
@@ -434,7 +435,7 @@ function settings(){
     Accessibility:()=>opt('contrast','Interface contrast',[['auto','Automatic'],['high','Increased']])+opt('motion','Motion',[['system','Follow system'],['reduce','Reduce motion']])+opt('effects','Surface texture',[['auto','Theme default'],['low','Reduce surface effects']]),
     Shortcuts:()=>'<p class="muted">Document formatting uses ⌘B, ⌘I, ⌘U and ⌘K. Undo uses ⌘Z and Redo uses ⇧⌘Z. Save uses ⌘S by default.</p>'+
       Object.keys(shortcutLabels).map(k=>field(shortcutLabels[k],'<input aria-label="'+shortcutLabels[k]+'" data-shortcut="'+k+'" value="'+html(prefs.shortcuts[k])+'">',true)).join(''),
-    About:()=>'<div class="about-mark">'+icon('logo')+'<div><strong>Stillroom 0.3</strong><p>Documents, presentations and a read-only Reader.</p></div></div>'+
+    About:()=>'<div class="about-mark">'+icon('logo')+'<div><strong>Stillroom 0.4</strong><p>Documents, presentations and a read-only Reader.</p></div></div>'+
       '<p>New documents save as DOCX and new presentations as PPTX. Legacy DOC and PPT require LibreOffice installed in Applications.</p>'+
       '<p class="muted">Intel macOS Catalina 10.15 or later. Apple silicon macOS Big Sur 11 or later.</p>',
     Presets:()=>'<div class="actions">'+button('savePreset','Save current preset')+button('importPreset','Import preset')+'</div>'+

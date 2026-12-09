@@ -1,5 +1,18 @@
 #import <AppKit/AppKit.h>
 #import <CommonCrypto/CommonDigest.h>
+#if defined(STILLROOM_ENABLE_SPARKLE)
+// These Swift annotations are absent from older macOS SDK headers.
+#ifndef NS_SWIFT_SENDABLE
+#define NS_SWIFT_SENDABLE
+#endif
+#ifndef NS_SWIFT_UI_ACTOR
+#define NS_SWIFT_UI_ACTOR
+#endif
+#ifndef NS_SWIFT_ASYNC
+#define NS_SWIFT_ASYNC(...)
+#endif
+#import <Sparkle/Sparkle.h>
+#endif
 #import <PDFKit/PDFKit.h>
 #import <WebKit/WebKit.h>
 #import <QuartzCore/QuartzCore.h>
@@ -57,7 +70,11 @@ static BOOL MatchesOfficeFormat(NSData *data, NSString *format) {
 }
 @end
 
-@interface StillroomController : NSObject <NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate, PDFViewDelegate>
+@interface StillroomController : NSObject <NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate, PDFViewDelegate
+#if defined(STILLROOM_ENABLE_SPARKLE)
+, SPUUpdaterDelegate
+#endif
+>
 @property NSWindow *window;
 @property NSView *container;
 @property WKWebView *web;
@@ -85,6 +102,10 @@ static BOOL MatchesOfficeFormat(NSData *data, NSString *format) {
 @property(copy) NSString *pdfQuery;
 @property(copy) NSArray<PDFSelection *> *pdfMatches;
 @property NSUInteger pdfMatchIndex;
+#if defined(STILLROOM_ENABLE_SPARKLE)
+@property SPUStandardUpdaterController *updateController;
+@property(copy) NSString *pendingUpdateBuild;
+#endif
 @end
 
 @implementation StillroomController
@@ -100,8 +121,14 @@ static BOOL MatchesOfficeFormat(NSData *data, NSString *format) {
     NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
     self.recoveryURL = [[support URLByAppendingPathComponent:@"Stillroom" isDirectory:YES] URLByAppendingPathComponent:@"Recovery.json"];
     self.recoveryDirectory = [[self.recoveryURL URLByDeletingLastPathComponent] URLByAppendingPathComponent:@"Recovery" isDirectory:YES];
+#if defined(STILLROOM_ENABLE_SPARKLE)
+    self.updateController = [[SPUStandardUpdaterController alloc] initWithStartingUpdater:NO updaterDelegate:self userDriverDelegate:nil];
+#endif
     [self buildMenus];
     [self buildWindow];
+#if defined(STILLROOM_ENABLE_SPARKLE)
+    [self.updateController startUpdater];
+#endif
     [NSApp activateIgnoringOtherApps:YES];
 }
 
@@ -186,10 +213,65 @@ static BOOL MatchesOfficeFormat(NSData *data, NSString *format) {
     [self sendFunction:@"nativeWake" arguments:@[]];
 }
 
+#if defined(STILLROOM_ENABLE_SPARKLE)
+- (BOOL)updatesAllowed:(NSError * __autoreleasing *)error {
+    if (self.ready && !self.window.isDocumentEdited && !self.closeSaving && !self.window.attachedSheet) return YES;
+    if (error) *error = [NSError errorWithDomain:@"com.stillroom.office.update" code:1 userInfo:@{
+        NSLocalizedDescriptionKey:@"Save your open work and close any file dialogue before checking for updates."
+    }];
+    return NO;
+}
+
+- (BOOL)updater:(SPUUpdater *)updater mayPerformUpdateCheck:(SPUUpdateCheck)updateCheck error:(NSError * __autoreleasing *)error {
+    (void)updater;
+    (void)updateCheck;
+    return [self updatesAllowed:error];
+}
+
+- (BOOL)updater:(SPUUpdater *)updater shouldProceedWithUpdate:(SUAppcastItem *)item updateCheck:(SPUUpdateCheck)updateCheck error:(NSError * __autoreleasing *)error {
+    (void)updater;
+    (void)updateCheck;
+    if (![self updatesAllowed:error]) return NO;
+    NSURL *url = item.fileURL;
+    BOOL githubDownload = [url.host.lowercaseString isEqualToString:@"github.com"] &&
+        [url.path hasPrefix:@"/uhm-j4ke/StillRoom/releases/download/"];
+    BOOL allowed = [url.scheme.lowercaseString isEqualToString:@"https"] &&
+        [url.pathExtension.lowercaseString isEqualToString:@"zip"] && githubDownload &&
+        !item.isDeltaUpdate && [item.installationType isEqualToString:@"application"];
+    if (!allowed && error) *error = [NSError errorWithDomain:@"com.stillroom.office.update" code:2 userInfo:@{
+        NSLocalizedDescriptionKey:@"This release does not supply a valid Stillroom application update."
+    }];
+    return allowed;
+}
+
+- (void)updater:(SPUUpdater *)updater willInstallUpdate:(SUAppcastItem *)item {
+    (void)updater;
+    self.pendingUpdateBuild = item.versionString;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSDictionary *openFiles = [defaults dictionaryForKey:@"StillroomOpenFiles"];
+    if (openFiles && self.pendingUpdateBuild) {
+        [defaults setObject:@{@"build":self.pendingUpdateBuild,@"state":openFiles} forKey:@"StillroomRestoreAfterUpdate"];
+    }
+}
+
+- (void)updater:(SPUUpdater *)updater didAbortWithError:(NSError *)error {
+    (void)updater;
+    (void)error;
+    if (!self.pendingUpdateBuild) return;
+    self.pendingUpdateBuild = nil;
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:@"StillroomRestoreAfterUpdate"];
+}
+#endif
+
 - (void)buildMenus {
     NSMenu *main = [[NSMenu alloc] initWithTitle:@"Main"];
     NSMenu *app = [self submenu:AppName in:main];
     [app addItem:[self item:@"About Stillroom" action:@selector(orderFrontStandardAboutPanel:) key:@""]];
+#if defined(STILLROOM_ENABLE_SPARKLE)
+    NSMenuItem *update = [self item:@"Check for Updates…" action:@selector(checkForUpdates:) key:@""];
+    update.target = self.updateController;
+    [app addItem:update];
+#endif
     [self addTo:app title:@"Settings…" command:@"settings" key:@""];
     [app addItem:NSMenuItem.separatorItem];
     [app addItem:[self item:@"Hide Stillroom" action:@selector(hide:) key:@"h"]];
@@ -672,7 +754,14 @@ static BOOL MatchesOfficeFormat(NSData *data, NSString *format) {
                 if (record) [records addObject:record];
             }
             NSString *legacy = [NSString stringWithContentsOfURL:self.recoveryURL encoding:NSUTF8StringEncoding error:NULL];
-            result = legacy ? @{@"recoveries":records,@"recovery":legacy} : @{@"recoveries":records};
+            NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+            NSDictionary *marker = [defaults dictionaryForKey:@"StillroomRestoreAfterUpdate"];
+            NSString *currentBuild = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"];
+            NSDictionary *tabs = [currentBuild isEqual:marker[@"build"]] ? marker[@"state"] : nil;
+            NSMutableDictionary *state = [@{@"recoveries":records} mutableCopy];
+            if (legacy) state[@"recovery"] = legacy;
+            if (tabs) state[@"reopenAfterUpdate"] = tabs;
+            result = state;
         } else if ([method isEqualToString:@"legacyRecoveryClear"]) {
             if ([fm fileExistsAtPath:self.recoveryURL.path]) [fm removeItemAtURL:self.recoveryURL error:&error];
         } else {
@@ -858,17 +947,46 @@ static BOOL MatchesOfficeFormat(NSData *data, NSString *format) {
     NSDictionary *data = body[@"data"];
     if (![identifier isKindOfClass:NSString.class] || ![method isKindOfClass:NSString.class] || ![data isKindOfClass:NSDictionary.class]) return;
     if ([method isEqualToString:@"ready"]) {
-        self.ready = YES;
         [self recovery:method data:data reply:identifier];
+    } else if ([method isEqualToString:@"startupComplete"]) {
+        self.ready = YES;
+        [self result:identifier value:@YES error:nil];
         if (self.incoming.count) {
-            NSString *path = self.incoming.firstObject;
+            NSArray<NSString *> *paths = [self.incoming copy];
             [self.incoming removeAllObjects];
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.5*NSEC_PER_SEC)),dispatch_get_main_queue(), ^{
-                [self sendFunction:@"nativeOpenPath" arguments:@[path]];
-            });
+            [self sendFunction:@"nativeOpenPaths" arguments:@[paths]];
         }
     } else if ([@[@"open",@"openReader",@"image",@"preset"] containsObject:method]) {
         [self choose:method data:data reply:identifier];
+    } else if ([method isEqualToString:@"updateWorkspaceState"]) {
+        NSArray *paths = data[@"paths"];
+        NSString *active = data[@"active"];
+        NSNumber *activeReader = data[@"activeReader"];
+        NSMutableArray *entries = [NSMutableArray array];
+        if ([paths isKindOfClass:NSArray.class]) {
+            for (NSDictionary *entry in paths) {
+                if (entries.count >= 150) break;
+                if (![entry isKindOfClass:NSDictionary.class] || ![entry[@"path"] isKindOfClass:NSString.class] ||
+                    ![entry[@"path"] hasPrefix:@"/"] || ![entry[@"reader"] isKindOfClass:NSNumber.class]) continue;
+                [entries addObject:@{@"path":entry[@"path"],@"reader":entry[@"reader"]}];
+            }
+        }
+        NSDictionary *state = @{
+            @"paths":entries,
+            @"active":[active isKindOfClass:NSString.class] ? active : @"",
+            @"activeReader":[activeReader isKindOfClass:NSNumber.class] ? activeReader : @NO
+        };
+        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        [defaults setObject:state forKey:@"StillroomOpenFiles"];
+#if defined(STILLROOM_ENABLE_SPARKLE)
+        if (self.pendingUpdateBuild) {
+            [defaults setObject:@{@"build":self.pendingUpdateBuild,@"state":state} forKey:@"StillroomRestoreAfterUpdate"];
+        }
+#endif
+        [self result:identifier value:@YES error:nil];
+    } else if ([method isEqualToString:@"updateWorkspaceRestored"]) {
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:@"StillroomRestoreAfterUpdate"];
+        [self result:identifier value:@YES error:nil];
     } else if ([method isEqualToString:@"officeConvert"]) {
         [self convertOffice:data reply:identifier];
     } else if ([method isEqualToString:@"officeStat"]) {

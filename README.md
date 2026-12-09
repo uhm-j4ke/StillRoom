@@ -1,10 +1,10 @@
-# Stillroom 0.3
+# Stillroom
 
 Stillroom is a local office application for macOS. It edits Word documents and PowerPoint presentations and includes a read-only Reader.
 
 ## Install and build
 
-Open the Stillroom 0.3 DMG, drag Stillroom.app into Applications and launch it from Applications. The app targets Intel macOS Catalina 10.15 and Apple silicon macOS Big Sur 11.0. The Cloud build is ad-hoc signed and has no Developer ID certificate or Apple notarization. It still needs a real Mac launch check.
+Open the DMG from [GitHub Releases](https://github.com/uhm-j4ke/StillRoom/releases), drag Stillroom.app into Applications and launch it from Applications. The app targets Intel macOS Catalina 10.15 and Apple silicon macOS Big Sur 11.0. The Cloud build is ad-hoc signed and has no Developer ID certificate or Apple notarization. It still needs a real Mac launch check.
 
 To build from source, install Xcode or the Apple Command Line Tools, extract the project, and run the build script.
 
@@ -29,4 +29,4 @@ Supported slide changes use standard PPTX transitions. Smart Animate has a Fade 
 
 ## Review and future releases
 
-Read [VERIFICATION.md](VERIFICATION.md) for tested workflows and hardware limits, [BUG-REPORT.md](BUG-REPORT.md) for the initial and final findings, and [GITHUB-UPDATES.md](GITHUB-UPDATES.md) for a future release plan. This version has no GitHub updater.
+Read [VERIFICATION.md](VERIFICATION.md) for tested workflows and hardware limits, [BUG-REPORT.md](BUG-REPORT.md) for the initial and final findings, and [GITHUB-UPDATES.md](GITHUB-UPDATES.md) for Sparkle build and release instructions.

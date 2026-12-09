@@ -441,6 +441,9 @@ Object.assign(commands,{
   }
 });
 window.nativeOpenPath=path=>openFromPicker(['pdf','txt','rtf','png','jpg','jpeg'].includes(fileExtension(path))?'reader':'editor',path);
+window.nativeOpenPaths=async paths=>{
+  for(const path of paths)await window.nativeOpenPath(path);
+};
 window.nativeCloseSave=async()=>{
   for(const s of sessions.slice()){
     if(!editable(s.model)||s.revision===s.savedRevision)continue;
@@ -465,12 +468,36 @@ window.nativeCloseDiscard=async()=>{
     await callNative('closeDiscarded');
   }catch(e){initial.forEach(s=>{s.closing=false;});toast('Could not remove recovery copies. '+e.message);await callNative('closeCancel');}
 };
+let lastUpdateWorkspace='';
+function rememberUpdateWorkspace(){
+  if(!native)return;
+  const paths=sessions.filter(s=>s.path).map(s=>({path:s.path,reader:s.readOnly}));
+  const active=(activeSession&&activeSession.path)||'';
+  const activeReader=!!(activeSession&&activeSession.readOnly);
+  const fingerprint=JSON.stringify([active,activeReader,paths]);
+  if(fingerprint===lastUpdateWorkspace)return;
+  lastUpdateWorkspace=fingerprint;
+  callNative('updateWorkspaceState',{paths,active,activeReader}).catch(()=>{
+    if(lastUpdateWorkspace===fingerprint)lastUpdateWorkspace='';
+  });
+}
+async function reopenAfterUpdate(state){
+  if(!state||!Array.isArray(state.paths))return;
+  for(const item of state.paths){
+    if(item&&typeof item.path==='string')await openFromPicker(item.reader?'reader':'editor',item.path);
+  }
+  const previous=sessions.find(s=>s.path===state.active&&!!s.readOnly===!!state.activeReader);
+  if(previous)openSession(previous);
+  await callNative('updateWorkspaceRestored');
+}
 window.nativeReady=()=>{
-  callNative('ready').then(state=>{
+  callNative('ready').then(async state=>{
+    if(state&&state.reopenAfterUpdate)await reopenAfterUpdate(state.reopenAfterUpdate);
     const records=state&&Array.isArray(state.recoveries)?state.recoveries.slice():[];
     if(state&&state.recovery)records.push(state.recovery);
     offerRecovery(records);
-  }).catch(e=>toast(e.message));
+  }).catch(e=>toast(e.message))
+    .finally(()=>callNative('startupComplete').catch(()=>{}));
 };
 window.addEventListener('focus',()=>autosaveWorkspace());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)autosaveWorkspace();});
