@@ -1,0 +1,115 @@
+name: Build and publish Stillroom
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the DMG, signed ZIP and Sparkle appcast
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stillroom-macos-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    env:
+      PUBLISH: ${{ inputs.publish }}
+      SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and verify the universal app
+        shell: bash
+        run: |
+          set -euo pipefail
+          openssl="$(brew --prefix openssl@3)/bin/openssl"
+          if [[ "$PUBLISH" == true ]]; then
+            : "${SPARKLE_PUBLIC_KEY:?Set the SPARKLE_PUBLIC_KEY repository variable}"
+          else
+            "$openssl" genpkey -algorithm ED25519 -out "$RUNNER_TEMP/stillroom-test.pem"
+            SPARKLE_PUBLIC_KEY="$("$openssl" pkey -in "$RUNNER_TEMP/stillroom-test.pem" -pubout -outform DER | tail -c 32 | base64)"
+          fi
+          printf 'STILLROOM_SPARKLE_PUBLIC_KEY=%s\n' "$SPARKLE_PUBLIC_KEY" >> "$GITHUB_ENV"
+          printf 'STILLROOM_OPENSSL=%s\n' "$openssl" >> "$GITHUB_ENV"
+          export STILLROOM_SPARKLE_PUBLIC_KEY="$SPARKLE_PUBLIC_KEY"
+          STILLROOM_ARCH=universal ./build-macos.sh
+          xcrun lipo -verify_arch x86_64 arm64 build/Stillroom.app/Contents/MacOS/Stillroom
+          xcrun otool -arch x86_64 -l build/Stillroom.app/Contents/MacOS/Stillroom | grep -A5 'cmd LC_BUILD_VERSION' | grep -Eq 'minos 10\.15([. ]|$)'
+          xcrun otool -arch arm64 -l build/Stillroom.app/Contents/MacOS/Stillroom | grep -A5 'cmd LC_BUILD_VERSION' | grep -Eq 'minos 11\.0([. ]|$)'
+          codesign --verify --deep --strict build/Stillroom.app
+          STILLROOM_OPENSSL="$openssl" python3 -m unittest discover -s tests -p test_appcast.py
+        env:
+          PYTHONUNBUFFERED: 1
+
+      - name: Sign the update and verify the appcast
+        shell: bash
+        env:
+          SPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.SPARKLE_EDDSA_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          version="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' build/Stillroom.app/Contents/Info.plist)"
+          zip="build/Stillroom-$version-macOS.zip"
+          signature="$RUNNER_TEMP/stillroom-signature.txt"
+          sparkle="$(scripts/fetch-sparkle.sh)"
+          cp build/Stillroom-macOS.zip "$zip"
+          if [[ "$PUBLISH" == true ]]; then
+            : "${SPARKLE_EDDSA_PRIVATE_KEY:?Set the SPARKLE_EDDSA_PRIVATE_KEY repository secret}"
+          else
+            SPARKLE_EDDSA_PRIVATE_KEY="$("$STILLROOM_OPENSSL" pkey -in "$RUNNER_TEMP/stillroom-test.pem" -outform DER | tail -c 32 | base64)"
+            rm "$RUNNER_TEMP/stillroom-test.pem"
+          fi
+          if ! printf '%s\n' "$SPARKLE_EDDSA_PRIVATE_KEY" | "$sparkle/bin/sign_update" --ed-key-file - "$zip" > "$signature" 2>/dev/null; then
+            rm -f "$signature"
+            echo "Sparkle could not sign the update archive." >&2
+            exit 1
+          fi
+          feed=updates/appcast.xml
+          if [[ "$PUBLISH" != true ]]; then
+            feed="$RUNNER_TEMP/stillroom-smoke-appcast.xml"
+            printf '%s\n' '<?xml version="1.0"?><rss version="2.0"><channel><title>Stillroom Smoke Test</title></channel></rss>' > "$feed"
+          fi
+          python3 scripts/make-appcast.py --feed "$feed" --archive "$zip" --signature "$signature" \
+            --public-key "$STILLROOM_SPARKLE_PUBLIC_KEY" --openssl "$STILLROOM_OPENSSL"
+          printf 'STILLROOM_VERSION=%s\n' "$version" >> "$GITHUB_ENV"
+
+      - name: Publish GitHub Release and appcast
+        if: inputs.publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$STILLROOM_VERSION"
+          tag="v$version"
+          zip="build/Stillroom-$version-macOS.zip"
+          dmg="build/Stillroom-$version-macOS.dmg"
+          image="$RUNNER_TEMP/stillroom-image"
+          mkdir "$image"
+          ditto build/Stillroom.app "$image/Stillroom.app"
+          ln -s /Applications "$image/Applications"
+          hdiutil create -volname Stillroom -srcfolder "$image" -ov -format UDZO "$dmg"
+          hdiutil verify "$dmg"
+          gh release create "$tag" "$zip" "$dmg" --target "$GITHUB_SHA" --title "Stillroom $version" --draft --notes "The DMG installs Stillroom on Intel macOS Catalina 10.15 and Apple silicon macOS Big Sur 11.0 or later. The ZIP supplies the EdDSA-signed Sparkle update. This build uses ad-hoc macOS signing."
+          gh release edit "$tag" --draft=false --latest
+          for asset in "$zip" "$dmg"; do
+            curl --fail --silent --show-error --location --retry 3 \
+              --output "$RUNNER_TEMP/published-$(basename "$asset")" \
+              "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$(basename "$asset")"
+            cmp "$asset" "$RUNNER_TEMP/published-$(basename "$asset")"
+          done
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add updates/appcast.xml
+          git commit -m "Publish Stillroom $version to the Sparkle feed"
+          git push origin HEAD:main
