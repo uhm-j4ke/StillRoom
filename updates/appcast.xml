@@ -1,8 +1,17 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+<?xml version='1.0' encoding='utf-8'?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
   <channel>
     <title>Stillroom releases</title>
     <link>https://github.com/uhm-j4ke/StillRoom/releases</link>
     <description>Verified full-application updates for Stillroom.</description>
+    <item>
+      <title>Stillroom 0.4.0</title>
+      <link>https://github.com/uhm-j4ke/StillRoom/releases/tag/v0.4.0</link>
+      <pubDate>Wed, 09 Dec 2026 21:48:35 +0000</pubDate>
+      <sparkle:version>4</sparkle:version>
+      <sparkle:shortVersionString>0.4.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>10.15</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/uhm-j4ke/StillRoom/releases/download/v0.4.0/Stillroom-0.4.0-macOS.zip" length="1983573" type="application/zip" sparkle:edSignature="YS/OT0xJB8Sbh1i24As051rr75/dpDVPsZ65Jg6v7jahlClKCckPUkBlzAi3UHgWCxojdnFW3aGY2+ye6U3FCg==" sparkle:installationType="application" />
+    </item>
   </channel>
 </rss>
