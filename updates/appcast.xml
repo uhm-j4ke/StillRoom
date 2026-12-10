@@ -5,6 +5,15 @@
     <link>https://github.com/uhm-j4ke/StillRoom/releases</link>
     <description>Verified full-application updates for Stillroom.</description>
     <item>
+      <title>Stillroom 0.4.1</title>
+      <link>https://github.com/uhm-j4ke/StillRoom/releases/tag/v0.4.1</link>
+      <pubDate>Thu, 10 Dec 2026 06:57:44 +0000</pubDate>
+      <sparkle:version>5</sparkle:version>
+      <sparkle:shortVersionString>0.4.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>10.15</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/uhm-j4ke/StillRoom/releases/download/v0.4.1/Stillroom-0.4.1-macOS.zip" length="1983574" type="application/zip" sparkle:edSignature="j3f97aTBL+gITVCuwFETphfUcgo1WpGcVtcLN41bOnNFbt7CnqY6d+Dy4zeAn962ppnuhcWPeHsZUuYmHOMfBg==" sparkle:installationType="application" />
+    </item>
+    <item>
       <title>Stillroom 0.4.0</title>
       <link>https://github.com/uhm-j4ke/StillRoom/releases/tag/v0.4.0</link>
       <pubDate>Wed, 09 Dec 2026 21:48:35 +0000</pubDate>
