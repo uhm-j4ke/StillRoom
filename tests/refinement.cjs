@@ -132,7 +132,7 @@ async function mockNative(page){
     await click(view,'Outline');assert.ok(await view.locator('#doc-outline').count());
     await click(view,'Write');await click(view,'Format');await scan(view,'Document formatting');await dialogClick(view,'Done');
     await click(view,'File actions');await scan(view,'File actions');await dialogClick(view,'Done');
-    await click(view,'Home');await click(view,'Project brief');
+    await click(view,'Home');await click(view,'Presentations');await click(view,'Project brief');
     assert.equal(await view.evaluate(()=>sessions.length),2);
     await scan(view,'Deck Edit');
     await click(view,'Slide actions');await scan(view,'Slide actions');await dialogClick(view,'Done');

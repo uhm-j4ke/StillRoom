@@ -425,7 +425,7 @@ Object.assign(commands,{
   newDoc:()=>newDocument(),
   newDeck:()=>newPresentation(),
   template:name=>['report','letter','notes','essay','revision','lab','cv'].includes(name)?newDocument(name):newPresentation(name),
-  switchFile:id=>{const s=getSession(id);if(s&&s!==activeSession)openSession(s);},
+  switchFile:id=>{const s=getSession(id);if(s&&(s!==activeSession||route!==s.model.kind))openSession(s);},
   closeFile,
   closeCurrent:()=>{if(activeSession)closeFile(activeSession.id);},
   resume:()=>{if(activeSession)openSession(activeSession);else if(current)show(current.kind);},

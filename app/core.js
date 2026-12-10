@@ -356,36 +356,112 @@ function header(glyph){
     (editable(current)?button('focus','Focus mode','focus',{iconOnly:true,pressed:focusMode}):'')+button('settings','Settings','settings',{iconOnly:true})+
     (native?button('closeWindow','Close window','close',{iconOnly:true}):'')+'</div></header><div id="workspace-tab-mount">'+workspaceTabs()+'</div>';
 }
-let recentQuery='',filterKind='all';
+let recentQuery='',filterKind='all',homeMode='doc',templateQuery='';
+const homeTemplates={
+  doc:[['report','Report'],['letter','Letter'],['notes','Meeting notes'],['essay','Essay'],['revision','Revision notes'],['lab','Lab report'],['cv','CV']],
+  deck:[['pitch','Project brief'],['studio','Photo essay'],['seminar','Seminar']]
+};
 function templatePreview(name,kind){
+  if(!name&&kind==='doc'){
+    return '<span class="template-preview document-preview" aria-hidden="true"><span class="template-paper blank-paper">'+icon('plus')+'</span></span>';
+  }
   if(kind==='deck'){
-    const model=presentationTemplate(name),slide=model.slides[0],height=model.ratio==='4:3'?720:540;
-    return '<span class="template-preview slide-preview" aria-hidden="true"><span class="template-scale">'+canvasMarkup(slide,false,height)+'</span></span>';
+    if(!name)return '<span class="template-preview slide-preview" aria-hidden="true"><span class="template-paper blank-slide">'+icon('plus')+'</span></span>';
+    const model=presentationTemplate(name),height=model.ratio==='4:3'?720:540;
+    return '<span class="template-preview slide-preview" aria-hidden="true"><span class="template-slide" data-height="'+height+'">'+canvasMarkup(model.slides[0],false,height)+'</span></span>';
   }
   const preview=documentFromHTML(docTemplates[name].html);
-  const title=preview.querySelector('h1,p'),heading=preview.querySelector('h2'),description=heading&&heading.nextElementSibling;
-  return '<span class="template-preview document-preview" aria-hidden="true"><strong>'+html(title?title.textContent:'')+'</strong><b>'+html(heading?heading.textContent:'')+'</b>'+
-    '<span>'+html(description?description.textContent.slice(0,65):'')+'</span></span>';
+  const lines=Array.from(preview.children).slice(0,7).map(node=>
+    '<span class="preview-'+node.tagName.toLowerCase()+'">'+html(node.textContent)+'</span>').join('');
+  return '<span class="template-preview document-preview" aria-hidden="true"><span class="template-paper">'+lines+'</span></span>';
+}
+function fitTemplateSlides(){
+  $$('.template-slide').forEach(node=>{
+    const frame=node.parentElement;
+    const scale=Math.min((frame.clientWidth-24)/960,(frame.clientHeight-24)/Number(node.dataset.height));
+    if(scale<=0)return;
+    node.style.transform='translate(-50%, -50%) scale('+scale+')';
+    node.style.height=node.dataset.height+'px';
+  });
+}
+function templateRows(){
+  const gallery=$('#template-list'),isDeck=homeMode==='deck';
+  const blank=isDeck?'New presentation':'New document';
+  const entries=[['',blank]].concat(homeTemplates[homeMode]);
+  const query=templateQuery.trim().toLowerCase();
+  gallery.innerHTML=entries.filter(([,label])=>label.toLowerCase().includes(query)).map(([key,label])=>{
+    const action=key?'template:'+key:(isDeck?'newDeck':'newDoc');
+    return '<button type="button" class="template" data-action="'+action+'">'+
+      templatePreview(key,homeMode)+'<span class="template-label">'+icon(homeMode)+label+'</span></button>';
+  }).join('');
+  $('#template-empty').hidden=!!gallery.firstElementChild;
+  fitTemplateSlides();
+}
+function setHomeMode(kind){
+  if(kind===homeMode||(kind!=='doc'&&kind!=='deck'))return;
+  homeMode=kind;
+  const isDeck=kind==='deck';
+  const name=isDeck?'Presentations':'Documents';
+  $$('.home-modes button').forEach(node=>node.setAttribute('aria-pressed',node.dataset.action==='homeMode:'+kind));
+  $('#home-title').textContent=name;
+  $('#home-create').innerHTML=isDeck?button('newDoc','New document','doc'):button('newDeck','New presentation','deck');
+  const search=$('#template-search');
+  templateQuery='';
+  search.value='';
+  search.setAttribute('aria-label','Search '+(isDeck?'presentation':'document')+' templates');
+  filterKind=isDeck?'deck':'all';
+  $('#recent-filter').value=filterKind;
+  recentRows();
+  templateRows();
 }
 function home() {
-  appMarkup('<header class="top">'+brand()+'<div class="actions">'+button('open','Open file','open')+button('openReader','Open in Reader','pdf')+button('settings','Settings','settings')+'</div></header>'+
-    '<main class="home"><section class="hero"><div><h1>Make room<br>for good work.</h1><p>Write, present, and read in one quiet workspace.</p><div class="actions">'+
-    button('newDoc','New document','doc',{className:'primary'})+button('newDeck','New presentation','deck')+'</div></div><div aria-hidden="true" class="hero-graphic"><div class="hero-page"><strong>Aa</strong><i></i><i></i><i></i><i style="width:60%"></i></div><div class="hero-slide">Field<br>notes</div></div></section>'+
-    ('<div id="workspace-tab-mount">'+workspaceTabs()+'</div>')+(current?'<section class="resume-file" aria-label="Open workspace"><span class="badge">'+icon(current.kind==='reader'?'pdf':current.kind)+'</span><div><strong>'+html(current.title)+'</strong><span class="muted small">'+(editable(current)?statusText():'Read-only')+'</span></div>'+button('resume',editable(current)?'Resume editing':'Resume viewing','right')+'</section>':'')+
-    '<div class="section-line"><h2>Start with a template</h2></div><div class="templates">'+
-    [['report','Report','doc'],['letter','Letter','doc'],['notes','Meeting notes','doc'],['essay','Essay','doc'],['revision','Revision notes','doc'],['lab','Lab report','doc'],['cv','CV','doc'],['pitch','Project brief','deck'],['studio','Photo essay','deck'],['seminar','Seminar','deck']].map(([key,label,glyph])=>'<button class="template" data-action="template:'+key+'">'+templatePreview(key,glyph)+'<span class="template-label">'+icon(glyph)+label+'</span></button>').join('')+'</div>'+
-    '<div class="section-line"><h2>Recent files</h2><div class="actions"><input type="search" id="recent-search" aria-label="Search recent files" placeholder="Search recent files" value="'+html(recentQuery)+'">'+
-    select('Filter recent files',[['all','All files'],['doc','Documents'],['deck','Presentations'],['pdf','PDFs'],['pinned','Pinned']],filterKind,'id="recent-filter"')+'</div></div><div id="recent-list" class="recents"></div></main>');
+  const isDeck=homeMode==='deck';
+  appMarkup('<main class="home"><aside class="home-sidebar" aria-label="Start and recent files">'+brand()+
+    '<nav class="home-modes" aria-label="Home mode">'+
+    button('homeMode:doc','Documents','doc',{pressed:!isDeck})+button('homeMode:deck','Presentations','deck',{pressed:isDeck})+'</nav>'+
+    '<section class="home-recents" aria-labelledby="recent-title"><div class="home-recent-head"><h2 id="recent-title">Recent files</h2>'+
+    select('Filter recent files',[['all','All files'],['doc','Documents'],['deck','Presentations'],['pdf','PDFs'],['pinned','Pinned']],filterKind,'id="recent-filter"')+'</div>'+
+    '<label class="home-search">'+icon('search')+'<input type="search" id="recent-search" aria-label="Search recent files" placeholder="Search recent files" value="'+html(recentQuery)+'"></label>'+
+    '<div id="recent-list" class="recents"></div></section>'+
+    '<div class="home-open">'+button('open','Open file','open')+button('openReader','Open in Reader','pdf')+'</div></aside>'+
+    '<section class="home-gallery" aria-labelledby="home-title"><div class="home-gallery-inner">'+
+    '<header class="home-heading"><h1 id="home-title">'+(isDeck?'Presentations':'Documents')+'</h1><div class="actions"><span id="home-create">'+
+    (isDeck?button('newDoc','New document','doc'):button('newDeck','New presentation','deck'))+'</span>'+
+    button('settings','Settings','settings',{iconOnly:true})+'</div></header>'+
+    '<div id="workspace-tab-mount">'+workspaceTabs()+'</div>'+
+    (current?'<section class="resume-file" aria-label="Open workspace"><span class="badge">'+icon(current.kind==='reader'?'pdf':current.kind)+'</span><div><strong>'+html(current.title)+'</strong><span class="muted small">'+(editable(current)?statusText():'Read-only')+'</span></div>'+button('resume',editable(current)?'Resume editing':'Resume viewing','right')+'</section>':'')+
+    '<section class="home-template-section" aria-labelledby="template-title"><div class="home-template-head"><h2 id="template-title">Templates</h2>'+
+    '<label class="home-search">'+icon('search')+'<input type="search" id="template-search" aria-label="Search '+(isDeck?'presentation':'document')+' templates" placeholder="Search templates" value="'+html(templateQuery)+'"></label></div>'+
+    '<div id="template-list" class="templates"></div><p id="template-empty" class="muted" role="status" hidden>No templates match your search.</p></section>'+
+    '</div></section></main>');
+  $('#template-search').oninput=e=>{templateQuery=e.target.value;templateRows();};
   $('#recent-search').oninput=e=>{recentQuery=e.target.value;recentRows();};
   $('#recent-filter').onchange=e=>{filterKind=e.target.value;recentRows();};
   recentRows();
+  templateRows();
 }
 function recentRows(){
-  const items=recents.filter(r=>(filterKind==='all'||(filterKind===r.kind||(filterKind==='pdf'&&r.kind==='reader'))||(filterKind==='pinned'&&r.pinned))&&r.name.toLowerCase().includes(recentQuery.toLowerCase())).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.date-a.date);
-  $('#recent-list').innerHTML=items.length?items.map(r=>{
-    const i=recents.indexOf(r);const when=new Date(r.date);
-    return '<div class="recent"><button class="file subtle" data-action="recent:'+i+'"><span class="file-badge">'+icon(r.kind==='reader'?'pdf':r.kind)+'</span><span>'+html(r.name)+'</span></button><time datetime="'+when.toISOString()+'">'+html(when.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}))+'</time><div class="actions">'+button('pin:'+i,r.pinned?'Unpin':'Pin','star',{iconOnly:true,pressed:r.pinned})+button('forget:'+i,'Remove from recents','close',{iconOnly:true})+'</div></div>';
-  }).join(''):'<div class="empty">'+(!recents.length?'Files you open or save will appear here.':'No recent files match this search.')+'</div>';
+  const list=$('#recent-list');
+  if(!list)return;
+  const query=recentQuery.trim().toLowerCase();
+  const items=recents.filter(item=>{
+    const kind=item.kind==='reader'?'pdf':item.kind;
+    const matchesFilter=filterKind==='all'||filterKind===kind||(filterKind==='pinned'&&item.pinned);
+    return matchesFilter&&item.name.toLowerCase().includes(query);
+  }).sort((a,b)=>b.date-a.date);
+  const today=new Date().setHours(0,0,0,0);
+  const groups={'Pinned':[], 'Today':[], 'Earlier':[]};
+  items.forEach(item=>groups[item.pinned?'Pinned':item.date>=today?'Today':'Earlier'].push(item));
+  const recentRow=r=>{
+    const i=recents.indexOf(r),when=new Date(r.date);
+    const date=Number.isFinite(when.getTime())?'<time datetime="'+when.toISOString()+'">'+html(when.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}))+'</time>':'';
+    const glyph=r.kind==='deck'?'deck':r.kind==='doc'?'doc':'pdf';
+    return '<div class="recent"><button type="button" class="file" data-action="recent:'+i+'" aria-label="'+html(r.name)+'" title="'+html(r.path)+'"><span class="file-badge">'+icon(glyph)+'</span><span class="recent-info"><strong>'+html(r.name)+'</strong>'+date+'</span></button><div class="actions">'+
+      button('pin:'+i,r.pinned?'Unpin':'Pin','star',{iconOnly:true,pressed:!!r.pinned})+button('forget:'+i,'Remove from recents','close',{iconOnly:true})+'</div></div>';
+  };
+  list.innerHTML=items.length?Object.entries(groups).map(([label,entries])=>entries.length?
+    '<section aria-label="'+label+'"><h3>'+label+'</h3>'+entries.map(recentRow).join('')+'</section>':'').join(''):
+    '<p class="recent-empty">'+(!recents.length?'Files you open or save will appear here.':'No recent files match this filter.')+'</p>';
 }
 
 const settingsSections={
@@ -547,6 +623,7 @@ window.nativeCommand=action=>{
 };
 Object.assign(commands,{
   home:()=>{captureWorkspace();unloadWorkspace();show('home');},
+  homeMode:setHomeMode,
   closeWindow:()=>callNative('closeWindow').catch(e=>toast(e.message)),
   pin:i=>{const item=recents[+i];if(item){item.pinned=!item.pinned;safeWrite('stillroom.recent',recents);recentRows();}},
   forget:i=>{recents.splice(+i,1);safeWrite('stillroom.recent',recents);recentRows();},
@@ -612,6 +689,7 @@ document.addEventListener('drop',async e=>{
   await openPayload({bytes:await readFile(file),name:file.name,path:file.path||''});
 });
 window.addEventListener('resize',positionPDF);
+window.addEventListener('resize',fitTemplateSlides);
 window.addEventListener('beforeunload',()=>{if(!native&&prefs.autosave)sessions.forEach(s=>{if(editable(s.model)&&s.revision>s.savedRevision)persistRecovery(s).catch(()=>{});});});
 function detectFlexGap(){
   const probe=document.createElement('div');

@@ -118,8 +118,19 @@ async function drag(page,loc,dx,dy){
       files.set('/docs/Legacy.ppt',await convert(deck,'pptx','ppt'));
     }
     await page.goto(target);await checkActions(page);await shot(page,'home');
+    const templates=page.locator('#template-list');
+    await page.getByRole('searchbox',{name:'Search document templates'}).fill('meeting');
+    assert.deepEqual(await templates.locator('.template-label').allTextContents(),['Meeting notes']);
+    await click(page,'Presentations');
+    assert.equal(await page.getByRole('button',{name:'Presentations',exact:true}).getAttribute('aria-pressed'),'true');
+    assert.equal(await page.getByRole('combobox',{name:'Filter recent files'}).inputValue(),'deck');
+    assert.ok(await templates.getByRole('button',{name:'Project brief',exact:true}).isVisible());
+    await click(page,'Documents');
+    assert.ok(await templates.getByRole('button',{name:'New document',exact:true}).isVisible());
     await click(page,'New document');await inject('Draft one original',page);
     const a=await page.evaluate(()=>activeSession.id);
+    await home(page);await choose(page,'switchFile:'+a);
+    assert.match(await page.locator('#document-content').innerText(),/Draft one original/);
     await home(page);await click(page,'New document');await inject('Draft two unique',page);
     const b=await page.evaluate(()=>activeSession.id);
     assert.notEqual(a,b);
